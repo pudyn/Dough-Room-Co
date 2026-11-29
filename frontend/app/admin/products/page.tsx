@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, formatIDR } from "@/lib/api";
-import { Plus, Search, Edit, ToggleLeft, ToggleRight, Trash2, Download, Flame } from "lucide-react";
+import { Plus, Search, Edit, ToggleLeft, ToggleRight, Trash2, Download, Flame, Sparkles } from "lucide-react";
 import { exportToExcel } from "@/lib/export";
 import type { Product } from "@/types";
 import { toast } from "sonner";
@@ -56,6 +56,17 @@ export default function ProductsPage() {
     onError: () => toast.error("Gagal update rekomendasi"),
   });
 
+  const newMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await api.patch(`/products/${id}/new`);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["products"] });
+      toast.success("Status produk baru diperbarui");
+    },
+    onError: () => toast.error("Gagal update status baru"),
+  });
+
   const products: Product[] = data?.data ?? [];
   const meta = data?.meta;
 
@@ -73,6 +84,7 @@ export default function ProductsPage() {
           { key: "stock_quantity", label: "Stok", format: v => String(v ?? 0) },
           { key: "is_active", label: "Status", format: v => v ? "Aktif" : "Nonaktif" },
           { key: "is_recommended", label: "Rekomendasi", format: v => v ? "Ya" : "Tidak" },
+          { key: "is_new", label: "Baru", format: v => v ? "Ya" : "Tidak" },
         ], "produk")} className="btn-secondary flex items-center gap-2">
           <Download size={16} /> Export
         </button>
@@ -158,6 +170,13 @@ export default function ProductsPage() {
                       className={p.is_recommended ? "text-orange-500" : "text-gray-300 hover:text-orange-400"}
                     >
                       <Flame size={18} className={p.is_recommended ? "fill-orange-500" : ""} />
+                    </button>
+                    <button
+                      onClick={() => newMutation.mutate(p.id)}
+                      title={p.is_new ? "Hapus label NEW" : "Tandai sebagai produk baru (NEW)"}
+                      className={p.is_new ? "text-emerald-500" : "text-gray-300 hover:text-emerald-400"}
+                    >
+                      <Sparkles size={18} className={p.is_new ? "fill-emerald-500" : ""} />
                     </button>
                   </div>
                 </td>

@@ -3,6 +3,7 @@ package products
 import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
 	"github.com/donutshop/backend/internal/shared"
 	"github.com/donutshop/backend/pkg"
@@ -137,6 +138,19 @@ func (h *Handler) ToggleRecommended(c *fiber.Ctx) error {
 	return shared.SuccessResponse(c, fiber.StatusOK, "Product recommendation toggled", product)
 }
 
+func (h *Handler) ToggleNew(c *fiber.Ctx) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return shared.ValidationError(c, "Invalid product ID", nil)
+	}
+
+	product, err := h.service.ToggleNew(c.Context(), id)
+	if err != nil {
+		return shared.ErrorResponse(c, fiber.StatusInternalServerError, "Failed to toggle product new status", "INTERNAL_ERROR")
+	}
+	return shared.SuccessResponse(c, fiber.StatusOK, "Product new status toggled", product)
+}
+
 func (h *Handler) Delete(c *fiber.Ctx) error {
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
@@ -144,6 +158,9 @@ func (h *Handler) Delete(c *fiber.Ctx) error {
 	}
 
 	if err := h.service.Delete(c.Context(), id); err != nil {
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23503" {
+			return shared.ErrorResponse(c, fiber.StatusConflict, "Produk tidak bisa dihapus karena sudah digunakan di order, stok, atau produksi. Gunakan nonaktifkan sebagai gantinya.", "PRODUCT_IN_USE")
+		}
 		return shared.ErrorResponse(c, fiber.StatusInternalServerError, "Failed to delete product", "INTERNAL_ERROR")
 	}
 	return shared.SuccessResponse(c, fiber.StatusOK, "Product deleted", nil)

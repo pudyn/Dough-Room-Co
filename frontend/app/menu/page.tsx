@@ -268,6 +268,9 @@ function MenuContent() {
                   )}
 
                   <div className="absolute top-2 left-2 flex flex-col gap-1">
+                    {group.isNew && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] bg-gradient-to-r from-emerald-500 to-teal-500 text-white px-2 py-0.5 rounded-full font-bold shadow">✨ NEW</span>
+                    )}
                     {group.isRecommended && (
                       <span className="inline-flex items-center gap-0.5 text-[10px] bg-gradient-to-r from-orange-500 to-red-500 text-white px-2 py-0.5 rounded-full font-bold shadow">🔥 HOT</span>
                     )}
@@ -357,6 +360,9 @@ function MenuContent() {
                   </div>
                 )}
                 <div className="absolute top-3 left-3 flex flex-col gap-1">
+                  {detailGroup.isNew && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] bg-gradient-to-r from-emerald-500 to-teal-500 text-white px-2 py-0.5 rounded-full font-bold shadow">✨ NEW</span>
+                  )}
                   {detailGroup.isRecommended && (
                     <span className="inline-flex items-center gap-0.5 text-[10px] bg-gradient-to-r from-orange-500 to-red-500 text-white px-2 py-0.5 rounded-full font-bold shadow">🔥 HOT</span>
                   )}
@@ -396,10 +402,10 @@ function MenuContent() {
                     <p className="text-xs font-semibold text-gray-500 mb-2">Harga:</p>
                     <div className="flex flex-wrap gap-1 justify-center">
                       {detailGroup.tiers.map((t) => (
-                        <div key={t.qty} className={clsx("rounded-lg py-1.5 px-2 min-w-[60px] text-center", popupQty === t.qty ? "bg-primary-100 ring-1 ring-primary-400" : "bg-white")}>
+                        <button key={t.qty} type="button" onClick={() => setPopupQty(t.qty)} className={clsx("rounded-lg py-1.5 px-2 min-w-[60px] text-center cursor-pointer transition-all active:scale-95", popupQty === t.qty ? "bg-primary-100 ring-1 ring-primary-400" : "bg-white hover:bg-primary-50")}>
                           <p className="text-[10px] text-gray-400">{t.qty} {unit}</p>
                           <p className="text-xs font-bold text-gray-900">{formatIDR(t.price)}</p>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>

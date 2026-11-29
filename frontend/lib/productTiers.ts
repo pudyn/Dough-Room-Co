@@ -16,6 +16,7 @@ export type ProductGroup = {
   product: Product;
   isActive: boolean;
   isRecommended: boolean;
+  isNew: boolean;
   basePrice: number;
   stockTracking: boolean;
   stockQuantity: number;
@@ -59,6 +60,7 @@ export function groupProducts(products: Product[]): ProductGroup[] {
       product: p,
       isActive: p.is_active,
       isRecommended: p.is_recommended,
+      isNew: p.is_new,
       basePrice: tiers[0]?.price ?? p.selling_price,
       stockTracking: p.stock_tracking,
       stockQuantity: p.stock_quantity,
@@ -66,6 +68,7 @@ export function groupProducts(products: Product[]): ProductGroup[] {
       categoryName: p.category_name,
     };
   }).sort((a, b) => {
+    if (a.isNew !== b.isNew) return a.isNew ? -1 : 1;
     if (a.isCombo !== b.isCombo) return a.isCombo ? 1 : -1;
     if (a.piecesPerUnit !== b.piecesPerUnit) return a.piecesPerUnit - b.piecesPerUnit;
     return a.displayName.localeCompare(b.displayName);

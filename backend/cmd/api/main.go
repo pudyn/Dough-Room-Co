@@ -259,6 +259,7 @@ func main() {
 	prods.Put("/:id", middleware.RequireRoles("OWNER", "ADMIN"), productH.Update)
 	prods.Patch("/:id/toggle", middleware.RequireRoles("OWNER", "ADMIN"), productH.ToggleStatus)
 	prods.Patch("/:id/recommended", middleware.RequireRoles("OWNER", "ADMIN"), productH.ToggleRecommended)
+	prods.Patch("/:id/new", middleware.RequireRoles("OWNER", "ADMIN"), productH.ToggleNew)
 	prods.Delete("/:id", middleware.RequireRoles("OWNER", "ADMIN"), productH.Delete)
 	prods.Post("/:id/image", middleware.RequireRoles("OWNER", "ADMIN"), productH.UploadImage)
 

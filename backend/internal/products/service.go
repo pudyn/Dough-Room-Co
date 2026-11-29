@@ -58,6 +58,7 @@ type Product struct {
 	LowStockThreshold int      `json:"low_stock_threshold" db:"low_stock_threshold"`
 	IsActive         bool              `json:"is_active" db:"is_active"`
 	IsRecommended    bool              `json:"is_recommended" db:"is_recommended"`
+	IsNew            bool              `json:"is_new" db:"is_new"`
 	TierPrices       TierPrices        `json:"tier_prices" db:"tier_prices"`
 	SalesModes       []string          `json:"sales_modes"`
 	CreatedAt        string     `json:"created_at" db:"created_at"`
@@ -65,7 +66,7 @@ type Product struct {
 }
 
 func (s *Service) List(ctx context.Context, p shared.PaginationParams, categoryID, search string) ([]Product, int64, error) {
-	query := "SELECT p.id, p.category_id, c.name as category_name, p.sku, p.name, p.description, p.image_url, p.selling_price, p.cost_price, p.stock_tracking, p.stock_quantity, p.low_stock_threshold, p.is_active, p.is_recommended, p.tier_prices, p.created_at, p.updated_at FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE 1=1"
+	query := "SELECT p.id, p.category_id, c.name as category_name, p.sku, p.name, p.description, p.image_url, p.selling_price, p.cost_price, p.stock_tracking, p.stock_quantity, p.low_stock_threshold, p.is_active, p.is_recommended, p.is_new, p.tier_prices, p.created_at, p.updated_at FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE 1=1"
 	countQuery := "SELECT COUNT(*) FROM products p WHERE 1=1"
 	args := []interface{}{}
 	argIdx := 1
@@ -107,7 +108,7 @@ func (s *Service) List(ctx context.Context, p shared.PaginationParams, categoryI
 func (s *Service) GetByID(ctx context.Context, id uuid.UUID) (*Product, error) {
 	var product Product
 	err := s.db.GetContext(ctx, &product,
-		"SELECT p.id, p.category_id, c.name as category_name, p.sku, p.name, p.description, p.image_url, p.selling_price, p.cost_price, p.stock_tracking, p.stock_quantity, p.low_stock_threshold, p.is_active, p.is_recommended, p.tier_prices, p.created_at, p.updated_at FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = $1", id)
+		"SELECT p.id, p.category_id, c.name as category_name, p.sku, p.name, p.description, p.image_url, p.selling_price, p.cost_price, p.stock_tracking, p.stock_quantity, p.low_stock_threshold, p.is_active, p.is_recommended, p.is_new, p.tier_prices, p.created_at, p.updated_at FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = $1", id)
 	if err != nil {
 		return nil, err
 	}
@@ -293,9 +294,30 @@ func (s *Service) ToggleRecommended(ctx context.Context, id uuid.UUID) (*Product
 	return s.GetByID(ctx, id)
 }
 
+func (s *Service) ToggleNew(ctx context.Context, id uuid.UUID) (*Product, error) {
+	_, err := s.db.ExecContext(ctx, "UPDATE products SET is_new = NOT is_new, updated_at = NOW() WHERE id = $1", id)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetByID(ctx, id)
+}
+
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM products WHERE id = $1", id)
-	return err
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	tx.ExecContext(ctx, "DELETE FROM production_items WHERE product_id = $1", id)
+	tx.ExecContext(ctx, "DELETE FROM stock_movements WHERE product_id = $1", id)
+	tx.ExecContext(ctx, "DELETE FROM preorder_product_quotas WHERE product_id = $1", id)
+	tx.ExecContext(ctx, "UPDATE order_items SET product_id = NULL WHERE product_id = $1", id)
+
+	if _, err := tx.ExecContext(ctx, "DELETE FROM products WHERE id = $1", id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Service) Deactivate(ctx context.Context, id uuid.UUID) error {
@@ -306,7 +328,7 @@ func (s *Service) Deactivate(ctx context.Context, id uuid.UUID) error {
 func (s *Service) ListPublicProducts(ctx context.Context, p shared.PaginationParams, mode, categoryID string) ([]Product, int64, error) {
 	// Catatan: cost_price (harga modal) sengaja TIDAK diambil di query publik ini
 	// supaya tidak pernah bocor ke pelanggan.
-	query := `SELECT p.id, p.category_id, c.name as category_name, p.sku, p.name, p.description, p.image_url, p.selling_price, p.stock_quantity, p.stock_tracking, p.is_active, p.is_recommended, p.low_stock_threshold, p.tier_prices, p.created_at, p.updated_at
+	query := `SELECT p.id, p.category_id, c.name as category_name, p.sku, p.name, p.description, p.image_url, p.selling_price, p.stock_quantity, p.stock_tracking, p.is_active, p.is_recommended, p.is_new, p.low_stock_threshold, p.tier_prices, p.created_at, p.updated_at
 	          FROM products p LEFT JOIN categories c ON p.category_id = c.id
 	          WHERE p.is_active = TRUE`
 	countQuery := "SELECT COUNT(*) FROM products p WHERE p.is_active = TRUE"
@@ -329,7 +351,7 @@ func (s *Service) ListPublicProducts(ctx context.Context, p shared.PaginationPar
 	var total int64
 	s.db.GetContext(ctx, &total, countQuery, args...)
 
-	query += fmt.Sprintf(" ORDER BY c.name, p.name LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+	query += fmt.Sprintf(" ORDER BY p.is_new DESC, c.name, p.name LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
 	args = append(args, p.PerPage, p.Offset)
 
 	var prods []Product
