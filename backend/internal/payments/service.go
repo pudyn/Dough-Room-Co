@@ -158,6 +158,69 @@ func (s *Service) Reject(ctx context.Context, id uuid.UUID, notes string, reject
 	return s.GetByID(ctx, id)
 }
 
+func (s *Service) Refund(ctx context.Context, id uuid.UUID, notes string, refundedBy uuid.UUID) (*Payment, error) {
+	var payment Payment
+	err := s.db.GetContext(ctx, &payment, "SELECT id, order_id, status, amount FROM payments WHERE id = $1", id)
+	if err != nil {
+		return nil, errors.New("payment not found")
+	}
+
+	if payment.Status != "PAID" {
+		return nil, errors.New("hanya pembayaran PAID yang bisa di-refund")
+	}
+
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	tx.ExecContext(ctx, "UPDATE payments SET status = 'REFUNDED', updated_at = NOW() WHERE id = $1", id)
+
+	var oldOrderStatus, orderType string
+	tx.GetContext(ctx, &oldOrderStatus, "SELECT order_status FROM orders WHERE id = $1", payment.OrderID)
+	tx.GetContext(ctx, &orderType, "SELECT order_type FROM orders WHERE id = $1", payment.OrderID)
+
+	tx.ExecContext(ctx, "UPDATE orders SET payment_status = 'REFUNDED', order_status = 'CANCELLED', updated_at = NOW() WHERE id = $1", payment.OrderID)
+
+	tx.ExecContext(ctx,
+		"INSERT INTO payment_events (payment_id, event_type, payload) VALUES ($1, 'REFUNDED', $2)",
+		id, json.RawMessage(`{"refunded_by":"`+refundedBy.String()+`","notes":"`+notes+`"}`))
+
+	tx.ExecContext(ctx,
+		"INSERT INTO order_status_histories (order_id, old_status, new_status, changed_by, notes) VALUES ($1, $2, 'CANCELLED', $3, $4)",
+		payment.OrderID, oldOrderStatus, refundedBy, "Payment refunded: "+notes)
+
+	var items []struct {
+		ProductID uuid.UUID `db:"product_id"`
+		Quantity  int       `db:"quantity"`
+	}
+	tx.SelectContext(ctx, &items, "SELECT product_id, quantity FROM order_items WHERE order_id = $1 AND product_id IS NOT NULL", payment.OrderID)
+
+	if orderType == "READY_STOCK" {
+		for _, item := range items {
+			tx.ExecContext(ctx, "UPDATE products SET stock_quantity = stock_quantity + $1, updated_at = NOW() WHERE id = $2 AND stock_tracking = TRUE", item.Quantity, item.ProductID)
+			tx.ExecContext(ctx, "INSERT INTO stock_movements (product_id, movement_type, quantity, reference_type, reference_id, created_by) VALUES ($1, 'RELEASE', $2, 'REFUND', $3, $4)",
+				item.ProductID, item.Quantity, payment.OrderID, refundedBy)
+		}
+	}
+
+	if orderType == "PREORDER" {
+		var periodID uuid.UUID
+		tx.GetContext(ctx, &periodID, "SELECT preorder_period_id FROM orders WHERE id = $1", payment.OrderID)
+		for _, item := range items {
+			tx.ExecContext(ctx, "UPDATE preorder_product_quotas SET reserved_quantity = GREATEST(reserved_quantity - $1, 0) WHERE preorder_period_id = $2 AND product_id = $3",
+				item.Quantity, periodID, item.ProductID)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return s.GetByID(ctx, id)
+}
+
 func (s *Service) ProcessWebhook(ctx context.Context, provider string, body []byte) error {
 	s.db.ExecContext(ctx,
 		"INSERT INTO payment_events (payment_id, event_type, payload) VALUES ((SELECT id FROM payments LIMIT 1), $1, $2)",

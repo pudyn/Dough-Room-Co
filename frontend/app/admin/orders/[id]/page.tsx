@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, formatIDR } from "@/lib/api";
-import { ArrowLeft, Upload, CheckCircle, XCircle, Printer, Bluetooth, Monitor, X, Eye } from "lucide-react";
+import { ArrowLeft, Upload, CheckCircle, XCircle, Printer, Bluetooth, Monitor, X, Eye, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { printReceipt, checkAgent, bluetoothSupported } from "@/lib/printer";
@@ -73,6 +73,14 @@ export default function OrderDetailPage() {
     },
     onSuccess: () => { toast.success("Pembayaran diperbarui"); qc.invalidateQueries({ queryKey: ["order", id] }); },
     onError: () => toast.error("Gagal update pembayaran"),
+  });
+
+  const refundMutation = useMutation({
+    mutationFn: async (paymentId: string) => {
+      await api.post(`/payments/${paymentId}/refund`, { notes: "Refund by admin" });
+    },
+    onSuccess: () => { toast.success("Pembayaran berhasil di-refund"); qc.invalidateQueries({ queryKey: ["order", id] }); },
+    onError: () => toast.error("Gagal refund pembayaran"),
   });
 
   async function uploadProof(e: React.ChangeEvent<HTMLInputElement>) {
@@ -246,6 +254,21 @@ export default function OrderDetailPage() {
                   </button>
                 </>
               )}
+            </div>
+          )}
+          {order.payment.payment_status === "PAID" && (
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  if (confirm("Yakin ingin refund pembayaran ini? Stok akan dikembalikan.")) {
+                    refundMutation.mutate(order.payment.id);
+                  }
+                }}
+                disabled={refundMutation.isPending}
+                className="bg-orange-500 hover:bg-orange-600 text-white text-sm px-3 py-1.5 rounded-lg flex items-center gap-1 font-medium"
+              >
+                <RotateCcw size={14} /> {refundMutation.isPending ? "Memproses..." : "Refund"}
+              </button>
             </div>
           )}
         </div>

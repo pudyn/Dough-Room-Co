@@ -291,6 +291,7 @@ func main() {
 	payR.Post("/:id/proof", paymentH.UploadProof)
 	payR.Post("/:id/verify", middleware.RequireRoles("OWNER", "ADMIN"), paymentH.Verify)
 	payR.Post("/:id/reject", middleware.RequireRoles("OWNER", "ADMIN"), paymentH.Reject)
+	payR.Post("/:id/refund", middleware.RequireRoles("OWNER", "ADMIN"), paymentH.Refund)
 
 	// Bank accounts
 	bankR := protected.Group("/bank-accounts", middleware.RequireRoles("OWNER", "ADMIN"))

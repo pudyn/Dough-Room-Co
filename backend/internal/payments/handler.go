@@ -119,6 +119,23 @@ func (h *Handler) Reject(c *fiber.Ctx) error {
 	return shared.SuccessResponse(c, fiber.StatusOK, "Payment rejected", payment)
 }
 
+func (h *Handler) Refund(c *fiber.Ctx) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return shared.ValidationError(c, "Invalid payment ID", nil)
+	}
+
+	var req VerifyPaymentRequest
+	c.BodyParser(&req)
+
+	userID := middleware.GetUserID(c)
+	payment, err := h.service.Refund(c.Context(), id, req.Notes, userID)
+	if err != nil {
+		return shared.ErrorResponse(c, fiber.StatusBadRequest, err.Error(), "PAYMENT_ERROR")
+	}
+	return shared.SuccessResponse(c, fiber.StatusOK, "Payment refunded", payment)
+}
+
 func (h *Handler) WebhookHandler(c *fiber.Ctx) error {
 	provider := c.Params("provider")
 	body := c.Body()
