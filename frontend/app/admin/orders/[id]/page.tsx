@@ -8,6 +8,7 @@ import { ArrowLeft, Upload, CheckCircle, XCircle, Printer, Bluetooth, Monitor, X
 import { toast } from "sonner";
 import clsx from "clsx";
 import { printReceipt, checkAgent, bluetoothSupported } from "@/lib/printer";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 
 const statusColors: Record<string, string> = {
   PENDING_PAYMENT: "bg-yellow-50 text-yellow-700",
@@ -37,6 +38,7 @@ export default function OrderDetailPage() {
   const [hasBluetooth, setHasBluetooth] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [showRefundModal, setShowRefundModal] = useState(false);
 
   useEffect(() => {
     setHasBluetooth(bluetoothSupported());
@@ -79,7 +81,7 @@ export default function OrderDetailPage() {
     mutationFn: async (paymentId: string) => {
       await api.post(`/payments/${paymentId}/refund`, { notes: "Refund by admin" });
     },
-    onSuccess: () => { toast.success("Pembayaran berhasil di-refund"); qc.invalidateQueries({ queryKey: ["order", id] }); },
+    onSuccess: () => { toast.success("Pembayaran berhasil di-refund"); setShowRefundModal(false); qc.invalidateQueries({ queryKey: ["order", id] }); },
     onError: () => toast.error("Gagal refund pembayaran"),
   });
 
@@ -259,15 +261,10 @@ export default function OrderDetailPage() {
           {order.payment.payment_status === "PAID" && (
             <div className="flex gap-2">
               <button
-                onClick={() => {
-                  if (confirm("Yakin ingin refund pembayaran ini? Stok akan dikembalikan.")) {
-                    refundMutation.mutate(order.payment.id);
-                  }
-                }}
-                disabled={refundMutation.isPending}
+                onClick={() => setShowRefundModal(true)}
                 className="bg-orange-500 hover:bg-orange-600 text-white text-sm px-3 py-1.5 rounded-lg flex items-center gap-1 font-medium"
               >
-                <RotateCcw size={14} /> {refundMutation.isPending ? "Memproses..." : "Refund"}
+                <RotateCcw size={14} /> Refund
               </button>
             </div>
           )}
@@ -358,6 +355,17 @@ export default function OrderDetailPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={showRefundModal}
+        title="Refund Pembayaran"
+        message={`Pembayaran untuk pesanan ${order.order_number} sebesar ${formatIDR(order.payment?.amount ?? order.total_amount)} akan di-refund. Order akan dibatalkan dan stok dikembalikan. Lanjutkan?`}
+        confirmLabel="Refund"
+        variant="warning"
+        loading={refundMutation.isPending}
+        onConfirm={() => order.payment && refundMutation.mutate(order.payment.id)}
+        onCancel={() => setShowRefundModal(false)}
+      />
     </div>
   );
 }

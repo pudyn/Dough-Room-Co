@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Save, Plus, Trash2, Upload, Printer, Download, Wifi, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 
 type BankAccount = { id: string; bank_name: string; account_number: string; account_holder: string; is_active: boolean };
 type Settings = Record<string, string>;
@@ -16,6 +17,7 @@ export default function SettingsPage() {
   const [printerAgentUrl, setPrinterAgentUrl] = useState("");
   const [printerStatus, setPrinterStatus] = useState<PrinterStatus>(null);
   const [printerChecking, setPrinterChecking] = useState(false);
+  const [deleteBankTarget, setDeleteBankTarget] = useState<string | null>(null);
 
   // Load saved printer agent URL
   useEffect(() => {
@@ -130,7 +132,7 @@ export default function SettingsPage() {
 
   const deleteBankMutation = useMutation({
     mutationFn: async (id: string) => { await api.delete(`/bank-accounts/${id}`); },
-    onSuccess: () => { toast.success("Rekening dihapus"); qc.invalidateQueries({ queryKey: ["bank-accounts"] }); },
+    onSuccess: () => { toast.success("Rekening dihapus"); setDeleteBankTarget(null); qc.invalidateQueries({ queryKey: ["bank-accounts"] }); },
     onError: () => toast.error("Gagal menghapus"),
   });
 
@@ -237,7 +239,7 @@ export default function SettingsPage() {
                   className={`text-xs px-2 py-1 rounded border font-medium ${b.is_active ? "border-yellow-200 text-yellow-600 hover:bg-yellow-50" : "border-green-200 text-green-600 hover:bg-green-50"}`}>
                   {b.is_active ? "Nonaktifkan" : "Aktifkan"}
                 </button>
-                <button onClick={() => { if (confirm("Hapus rekening ini?")) deleteBankMutation.mutate(b.id); }}
+                <button onClick={() => setDeleteBankTarget(b.id)}
                   className="text-red-400 hover:text-red-600 p-1"><Trash2 size={15} /></button>
               </div>
             </div>
@@ -353,6 +355,15 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+      <ConfirmModal
+        open={!!deleteBankTarget}
+        title="Hapus Rekening"
+        message="Rekening bank ini akan dihapus. Lanjutkan?"
+        confirmLabel="Hapus"
+        loading={deleteBankMutation.isPending}
+        onConfirm={() => deleteBankTarget && deleteBankMutation.mutate(deleteBankTarget)}
+        onCancel={() => setDeleteBankTarget(null)}
+      />
     </div>
   );
 }

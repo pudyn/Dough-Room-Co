@@ -7,6 +7,7 @@ import { publicApi, formatIDR } from "@/lib/api";
 import { Upload, CheckCircle, Clock, ChefHat, Package, XCircle, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 
 const statusSteps = [
   { key: "PENDING_PAYMENT", label: "Menunggu Bayar", icon: Clock },
@@ -24,6 +25,7 @@ export default function OrderTrackingPage() {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["order-track", token],
@@ -46,7 +48,7 @@ export default function OrderTrackingPage() {
 
   const cancelMutation = useMutation({
     mutationFn: async () => { await publicApi.post(`/public/orders/${token}/cancel`); },
-    onSuccess: () => { toast.success("Pesanan dibatalkan"); qc.invalidateQueries({ queryKey: ["order-track", token] }); },
+    onSuccess: () => { toast.success("Pesanan dibatalkan"); setShowCancelModal(false); qc.invalidateQueries({ queryKey: ["order-track", token] }); },
     onError: () => toast.error("Gagal membatalkan pesanan"),
   });
 
@@ -202,12 +204,22 @@ export default function OrderTrackingPage() {
 
         {/* Cancel button */}
         {order.order_status === "PENDING_PAYMENT" && (
-          <button onClick={() => { if (confirm("Batalkan pesanan?")) cancelMutation.mutate(); }}
-            disabled={cancelMutation.isPending}
+          <button onClick={() => setShowCancelModal(true)}
             className="w-full border border-red-200 text-red-600 hover:bg-red-50 rounded-xl py-3 text-sm font-medium transition-colors">
             Batalkan Pesanan
           </button>
         )}
+
+        <ConfirmModal
+          open={showCancelModal}
+          title="Batalkan Pesanan"
+          message="Pesanan ini akan dibatalkan. Lanjutkan?"
+          confirmLabel="Batalkan"
+          variant="danger"
+          loading={cancelMutation.isPending}
+          onConfirm={() => cancelMutation.mutate()}
+          onCancel={() => setShowCancelModal(false)}
+        />
 
         {/* Back to menu */}
         <button onClick={() => router.push("/menu")}

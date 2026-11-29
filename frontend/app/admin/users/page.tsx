@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { Plus, Edit, Trash2, Download } from "lucide-react";
 import { exportToExcel } from "@/lib/export";
 import { toast } from "sonner";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 
 type User = { id: string; name: string; email: string; roles: string[]; is_active: boolean; created_at: string };
 
@@ -17,6 +18,7 @@ export default function UsersPage() {
   const qc = useQueryClient();
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [form, setForm] = useState<UserForm>({ name: "", email: "", password: "", roles: ["CASHIER"] });
 
   const { data, isLoading } = useQuery({
@@ -44,7 +46,7 @@ export default function UsersPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => { await api.delete(`/users/${id}`); },
-    onSuccess: () => { toast.success("Pengguna dihapus"); qc.invalidateQueries({ queryKey: ["users"] }); },
+    onSuccess: () => { toast.success("Pengguna dihapus"); setDeleteTarget(null); qc.invalidateQueries({ queryKey: ["users"] }); },
     onError: () => toast.error("Gagal menghapus"),
   });
 
@@ -114,7 +116,7 @@ export default function UsersPage() {
                 <td className="px-4 py-3">
                   <div className="flex gap-2">
                     <button onClick={() => openEdit(u)} className="text-blue-500 hover:text-blue-700 p-1.5 rounded hover:bg-blue-50"><Edit size={15} /></button>
-                    <button onClick={() => { if (confirm(`Hapus ${u.name}?`)) deleteMutation.mutate(u.id); }} className="text-red-400 hover:text-red-600 p-1.5 rounded hover:bg-red-50"><Trash2 size={15} /></button>
+                    <button onClick={() => setDeleteTarget(u)} className="text-red-400 hover:text-red-600 p-1.5 rounded hover:bg-red-50"><Trash2 size={15} /></button>
                   </div>
                 </td>
               </tr>
@@ -161,6 +163,16 @@ export default function UsersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={!!deleteTarget}
+        title="Hapus Pengguna"
+        message={`Pengguna "${deleteTarget?.name}" akan dihapus. Lanjutkan?`}
+        confirmLabel="Hapus"
+        loading={deleteMutation.isPending}
+        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
