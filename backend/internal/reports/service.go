@@ -26,6 +26,8 @@ type SalesSummary struct {
 	TotalOrders   int   `json:"total_orders" db:"total_orders"`
 	AvgOrderValue int64 `json:"avg_order_value" db:"avg_order_value"`
 	TotalItems    int   `json:"total_items"`
+	TotalCost     int64 `json:"total_cost"`
+	TotalProfit   int64 `json:"total_profit"`
 }
 
 type ProductPerf struct {
@@ -117,6 +119,22 @@ func (s *Service) SalesReport(ctx context.Context, dateFrom, dateTo, groupBy str
 	}
 	s.db.GetContext(ctx, &totalItems, itemsQuery, itemsArgs...)
 	summary.TotalItems = totalItems
+
+	costQuery := `SELECT COALESCE(SUM(oi.cost_price * oi.quantity),0) FROM order_items oi JOIN orders o ON oi.order_id = o.id
+		WHERE o.order_status NOT IN ('PENDING_PAYMENT','CANCELLED','EXPIRED')`
+	costArgs := []interface{}{}
+	cArgIdx := 1
+	if dateFrom != "" {
+		costQuery += fmt.Sprintf(" AND o.created_at >= $%d", cArgIdx)
+		costArgs = append(costArgs, dateFrom)
+		cArgIdx++
+	}
+	if dateTo != "" {
+		costQuery += fmt.Sprintf(" AND o.created_at <= $%d::date + interval '1 day'", cArgIdx)
+		costArgs = append(costArgs, dateTo)
+	}
+	s.db.GetContext(ctx, &summary.TotalCost, costQuery, costArgs...)
+	summary.TotalProfit = summary.TotalRevenue - summary.TotalCost
 
 	return map[string]interface{}{
 		"summary": summary,

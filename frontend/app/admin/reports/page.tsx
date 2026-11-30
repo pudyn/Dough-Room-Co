@@ -87,16 +87,18 @@ export default function ReportsPage() {
         <div className="space-y-4">
           {/* Summary cards */}
           {salesData?.summary && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               {[
-                { label: "Total Penjualan", value: formatIDR(salesData.summary.total_revenue) },
-                { label: "Total Transaksi", value: salesData.summary.total_orders },
-                { label: "Rata-rata Transaksi", value: formatIDR(salesData.summary.avg_order_value) },
-                { label: "Total Item Terjual", value: salesData.summary.total_items },
+                { label: "Total Penjualan", value: formatIDR(salesData.summary.total_revenue), highlight: false },
+                { label: "Total Transaksi", value: salesData.summary.total_orders, highlight: false },
+                { label: "Rata-rata Transaksi", value: formatIDR(salesData.summary.avg_order_value), highlight: false },
+                { label: "Total Item Terjual", value: salesData.summary.total_items, highlight: false },
+                { label: "Total Modal (HPP)", value: formatIDR(salesData.summary.total_cost), highlight: false },
+                { label: "Keuntungan", value: formatIDR(salesData.summary.total_profit), highlight: true },
               ].map((s, i) => (
                 <div key={i} className="card">
                   <p className="text-sm text-gray-500">{s.label}</p>
-                  <p className="text-xl font-bold text-gray-900 mt-1">{s.value}</p>
+                  <p className={`text-xl font-bold mt-1 ${s.highlight ? ((salesData.summary.total_profit) >= 0 ? "text-green-600" : "text-red-600") : "text-gray-900"}`}>{s.value}</p>
                 </div>
               ))}
             </div>
