@@ -1,12 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, formatIDR } from "@/lib/api";
 import { todayJakarta, toDateInputValue } from "@/lib/date";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
 
 const COLORS = ["#3b82f6","#f59e0b","#ef4444","#10b981","#8b5cf6","#ec4899","#14b8a6"];
+
+type SalesPoint = { period: string; revenue: number; orders: number };
+
+function buildDailySeries(from: string, to: string, points: SalesPoint[]): SalesPoint[] {
+  if (!from || !to) return points;
+  const map = new Map(points.map(p => [p.period, p]));
+  const out: SalesPoint[] = [];
+  const end = new Date(to + "T00:00:00Z");
+  for (let d = new Date(from + "T00:00:00Z"); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    const key = d.toISOString().slice(0, 10);
+    out.push(map.get(key) ?? { period: key, revenue: 0, orders: 0 });
+  }
+  return out;
+}
 
 type ReportTab = "sales" | "products" | "payments" | "preorder";
 
@@ -36,6 +50,11 @@ export default function ReportsPage() {
     queryFn: async () => { const { data } = await api.get("/reports/payments", { params: { date_from: dateFrom, date_to: dateTo } }); return data.data; },
     enabled: tab === "payments",
   });
+
+  const chartData: SalesPoint[] = useMemo(() => {
+    const raw: SalesPoint[] = salesData?.chart ?? [];
+    return groupBy === "day" ? buildDailySeries(dateFrom, dateTo, raw) : raw;
+  }, [salesData, groupBy, dateFrom, dateTo]);
 
   const tabs = [
     { key: "sales", label: "Penjualan" },
@@ -106,12 +125,12 @@ export default function ReportsPage() {
           <div className="card">
             <h2 className="font-semibold text-gray-900 mb-4">Grafik Penjualan</h2>
             <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={salesData?.chart ?? []}>
-                <XAxis dataKey="period" tick={{ fontSize: 11 }} />
+              <LineChart data={chartData}>
+                <XAxis dataKey="period" tick={{ fontSize: 11 }} minTickGap={20} interval="preserveStartEnd" tickFormatter={v => groupBy === "day" ? v.slice(5) : v} />
                 <YAxis tickFormatter={v => `${(v/1000).toFixed(0)}K`} tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(v: number) => formatIDR(v)} />
-                <Bar dataKey="revenue" fill="#3b82f6" radius={[4,4,0,0]} name="Penjualan" />
-              </BarChart>
+                <Tooltip formatter={(v: number) => formatIDR(v)} labelFormatter={(l) => groupBy === "day" ? `Tanggal ${l}` : String(l)} />
+                <Line type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3, fill: "#3b82f6" }} activeDot={{ r: 6 }} name="Penjualan" />
+              </LineChart>
             </ResponsiveContainer>
           </div>
         </div>
